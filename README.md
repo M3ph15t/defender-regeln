@@ -1,47 +1,61 @@
 # Defender-Regeln
 
-Zeigt und ändert die Einstellungen von Microsoft Defender, die Windows selbst nur umständlich anbietet:
+**English** | [Deutsch](README.de.md)
 
-- **ASR-Regeln** – Modus je Regel (Nicht konfiguriert, Aus, Audit, Warnen, Blockieren). Änderungen werden
-  erst mit „Übernehmen“ geschrieben und danach gegen Defender gegengeprüft.
-- **Ausnahmen** – ASR-Ausnahmen, Virenscan-Ausnahmen für Ordner/Dateien und für Prozesse. Eintragen über
-  Ordner- oder Dateiauswahl, eingetippten Pfad oder (bei ASR) aus den zuletzt gesperrten Programmen.
-- **Logs** – Funde, ASR-Treffer, Scans und Änderungen an den Einstellungen; was seit dem letzten Aufruf
-  dazugekommen ist, steht mit „NEU“ davor.
+"Defender rules": shows and changes the Microsoft Defender settings that Windows itself only offers in
+cumbersome ways:
 
-## Portabel
+- **ASR rules** – mode for each attack surface reduction rule (Not configured, Off, Audit, Warn, Block).
+  Changes are only written when you click "Apply", and are then verified against Defender.
+- **Exclusions** – ASR exclusions, virus scan exclusions for folders/files and for processes. Add them with the
+  folder or file picker, by typing a path or (for ASR) from the list of recently blocked programs.
+- **Logs** – detections, ASR events, scans and changes to the settings; everything added since the last time
+  you looked is marked "NEW".
 
-Der Ordner lässt sich beliebig verschieben oder auf einen anderen Rechner kopieren. Nichts wird
-installiert, nichts in die Registrierung geschrieben. Gebraucht wird nur, was Windows mitbringt
-(Windows PowerShell 5.1); mit PowerShell 7 läuft es ebenfalls.
+The interface is available in English and German.
 
-| Datei | Zweck |
+## Portable
+
+You can move the folder anywhere or copy it to another PC. Nothing is installed and nothing is written to the
+registry by the tool itself. It only needs what ships with Windows (Windows PowerShell 5.1); it also runs with
+PowerShell 7.
+
+| File | Purpose |
 |---|---|
-| `Defender-Regeln starten.cmd` | Start per Doppelklick (fragt einmal nach Adminrechten) |
-| `Verknuepfung-anlegen.cmd` | legt die Verknüpfung im Startmenü an; `-Desktop` für den Desktop, `-Entfernen` zum Löschen |
-| `Defender-Regeln.ps1` | die Oberfläche |
-| `Defender-Logs.ps1` | Auswertung der Logs; läuft auch allein in der Konsole (`-Tage 30`) |
-| `verknuepfung.ps1` | wird von `Verknuepfung-anlegen.cmd` aufgerufen |
-| `daten\letzter-Lauf.txt` | Zeitpunkt des letzten Blicks in die Logs (für die „NEU“-Markierung) |
+| `Defender-Regeln starten.cmd` | start by double-click (asks for administrator rights once) |
+| `Verknuepfung-anlegen.cmd` | creates the Start menu shortcut; `-Desktop` for the desktop, `-Entfernen` to remove it |
+| `Defender-Regeln.ps1` | the user interface |
+| `Defender-Logs.ps1` | log evaluation; also runs on its own in the console (`-Tage 30` = 30 days) |
+| `verknuepfung.ps1` | called by `Verknuepfung-anlegen.cmd` |
+| `sprache.ps1` | language selection and English texts |
+| `uebersetzung-pruefen.ps1` | checks that every visible text is translated (changes nothing) |
+| `daten\letzter-Lauf.txt` | when you last looked at the logs (for the "NEW" mark) |
+| `daten\einstellungen.json` | selected language |
 
-**Nach dem Verschieben** einmal `Verknuepfung-anlegen.cmd` ausführen – die Verknüpfung merkt sich den
-vollen Pfad.
+**After moving the folder**, run `Verknuepfung-anlegen.cmd` once – the shortcut stores the full path.
 
-## Oberfläche
+## User interface
 
-- Hell oder dunkel nach der Windows-Einstellung für Apps (erzwingen: `-Design hell` bzw. `-Design dunkel`).
-- Geänderte Regeln sind gelb umrandet und zeigen den bisherigen Modus; der Knopf zählt die Änderungen.
-- F5 lädt den sichtbaren Reiter neu, Entf entfernt die markierte Ausnahme.
-- Der Start dauert einige Sekunden (PowerShell lädt die Fensterbibliotheken).
+- Light or dark, following the Windows setting for apps (force it with `-Design hell` for light or
+  `-Design dunkel` for dark).
+- English or German, following the Windows display language (German → German, anything else → English).
+  Change it at the bottom right under "Sprache / Language" or at startup with `-Sprache en` or `-Sprache de`,
+  e.g. `"Defender-Regeln starten.cmd" -Sprache en`. Messages and log texts supplied by Windows itself stay in
+  the Windows language.
+- Changed rules have a yellow border and show the previous mode; the button counts the changes.
+- F5 reloads the visible tab, Del removes the selected exclusion.
+- Starting takes a few seconds (PowerShell loads the window libraries).
 
-## Hinweise
+In English, the rules carry their
+[official Microsoft names](https://learn.microsoft.com/en-us/defender-endpoint/attack-surface-reduction-rules-reference).
 
-- Braucht Adminrechte; ohne sie nimmt Defender keine Änderung an.
-- Virenscan-Ausnahmen schalten den Schutz für den Pfad bzw. das Programm ganz ab – sparsam verwenden.
-  ASR-Ausnahmen betreffen nur die ASR-Regeln.
-- „Warnen“ kennt nicht jede Regel. Nimmt Defender einen Modus nicht an, meldet das die Gegenprüfung.
+## Notes
 
+- Requires administrator rights; Defender does not accept changes without them.
+- Virus scan exclusions turn protection off completely for that path or program – use them sparingly.
+  ASR exclusions only affect the ASR rules.
+- Not every rule supports "Warn". If Defender does not accept a mode, the verification reports it.
 
-## Lizenz
+## License
 
-MIT, siehe [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

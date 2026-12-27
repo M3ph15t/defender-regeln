@@ -1,19 +1,25 @@
 ﻿# Defender-Regeln – ASR-Regeln, Ausnahmen und Logs von Microsoft Defender ansehen und ändern (WPF)
-# Portabel: Der Ordner lässt sich beliebig verschieben; gemerkt wird nur daten\letzter-Lauf.txt.
+# Portabel: Der Ordner lässt sich beliebig verschieben; gemerkt wird nur etwas im Unterordner daten\
+# (letzter-Lauf.txt für die Logs, einstellungen.json für die Sprachwahl).
 # Läuft mit Windows PowerShell 5.1 (in Windows enthalten) und mit PowerShell 7.
 # Start über die Verknüpfung oder "Defender-Regeln starten.cmd".
 #
 # -Design auto|hell|dunkel   auto folgt der Windows-Einstellung für Apps
+# -Sprache auto|de|en        auto folgt der Anzeigesprache von Windows; ohne Angabe gilt die gespeicherte Wahl
 # -OhneAnzeige               baut alles auf, zeigt aber kein Fenster und fordert keine Adminrechte an (für Prüfungen)
 
 [CmdletBinding()]
 param(
     [ValidateSet('auto', 'hell', 'dunkel')][string]$Design = 'auto',
+    [ValidateSet('auto', 'de', 'en')][string]$Sprache,
     [switch]$OhneAnzeige
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+. (Join-Path $PSScriptRoot 'sprache.ps1')
+Setze-Sprache $Sprache
 
 function Test-Erhoeht {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -23,11 +29,12 @@ function Test-Erhoeht {
 # Ohne Adminrechte: einmal erhöht neu starten – mit derselben PowerShell, die gerade läuft
 if (-not $OhneAnzeige -and -not (Test-Erhoeht)) {
     try {
-        Start-Process -FilePath (Get-Process -Id $PID).Path -Verb RunAs -WindowStyle Hidden -ArgumentList @(
-            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$PSCommandPath`"", '-Design', $Design)
+        $argListe = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$PSCommandPath`"", '-Design', $Design)
+        if ($Sprache) { $argListe += @('-Sprache', $Sprache) }
+        Start-Process -FilePath (Get-Process -Id $PID).Path -Verb RunAs -WindowStyle Hidden -ArgumentList $argListe
     } catch {
         Add-Type -AssemblyName System.Windows.Forms
-        [void][Windows.Forms.MessageBox]::Show('Defender-Regeln braucht Adminrechte, um die Einstellungen von Defender zu lesen und zu ändern. Die Abfrage wurde abgebrochen.', 'Defender-Regeln', 'OK', 'Warning')
+        [void][Windows.Forms.MessageBox]::Show((T 'Defender-Regeln braucht Adminrechte, um die Einstellungen von Defender zu lesen und zu ändern. Die Abfrage wurde abgebrochen.'), 'Defender-Regeln', 'OK', 'Warning')
     }
     exit
 }
@@ -36,7 +43,7 @@ if (-not $OhneAnzeige -and -not (Test-Erhoeht)) {
 trap {
     if (-not $OhneAnzeige) {
         Add-Type -AssemblyName System.Windows.Forms
-        [void][Windows.Forms.MessageBox]::Show("Defender-Regeln konnte nicht starten:`n`n$($_.Exception.Message)`n`n$($_.ScriptStackTrace)", 'Defender-Regeln', 'OK', 'Error')
+        [void][Windows.Forms.MessageBox]::Show("$(T 'Defender-Regeln konnte nicht starten:')`n`n$($_.Exception.Message)`n`n$($_.ScriptStackTrace)", 'Defender-Regeln', 'OK', 'Error')
     }
     break
 }
@@ -76,42 +83,44 @@ try { [void][DefenderRegeln.Native]::SetCurrentProcessExplicitAppUserModelID('De
 
 # Alle bekannten ASR-Regeln (unbekannte GUIDs aus Defender werden trotzdem angezeigt)
 $REGEL_NAMEN = [ordered]@{
-    '56a863a9-875e-4185-98a7-b882c64b5ce5' = 'Missbrauch verwundbarer signierter Treiber'
-    '7674ba52-37eb-4a4f-a9a1-f0f9a1619a2c' = 'Adobe Reader startet keine Kindprozesse'
-    'd4f940ab-401b-4efc-aadc-ad5f3c50688a' = 'Office startet keine Kindprozesse'
-    '9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2' = 'Diebstahl von Anmeldedaten aus LSASS'
-    'be9ba2d9-53ea-4cdc-84e5-9b1eeee46550' = 'Ausführbare Inhalte aus E-Mail/Webmail'
-    '01443614-cd74-433a-b99e-2ecdc07bfc25' = 'Unbekannte/seltene EXE'
-    '5beb7efe-fd9a-4556-801d-275e5ffc04cc' = 'Verschleierte Skripte'
-    'd3e037e1-3eb8-44c8-a917-57927947596d' = 'JS/VBS startet heruntergeladene EXE'
-    '3b576869-a4ec-4529-8536-b80a7769e899' = 'Office erstellt ausführbare Inhalte'
-    '75668c1f-73b5-4cf0-bb93-3ecf5cb7cc84' = 'Office injiziert Code in andere Prozesse'
-    '26190899-1602-49e8-8b27-eb1d0a1ce869' = 'Outlook/Office-Kommunikation startet Kindprozesse'
-    'e6db77e5-3df2-4cf1-b95a-636979351e5b' = 'Persistenz über WMI'
-    'd1e49aac-8f56-4280-b9ba-993a6d77406c' = 'Prozesse aus PSExec/WMI-Befehlen'
-    '33ddedf1-c6e0-47cb-833e-de6133960387' = 'Neustart im abgesicherten Modus'
-    'b2b3f03d-6a65-4f7b-a9c7-1c7ef74a9ba7' = 'Unsignierte Programme von USB'
-    'c0033c00-d16d-4114-a5a0-dc9b3a7d2ceb' = 'Kopierte/getarnte Systemprogramme'
-    'a8f5898e-1dc8-49a9-9878-85004b8a61e6' = 'Webshells (nur Server)'
-    '92e97fa1-2edf-4476-bdd6-9dd0b4dddc7b' = 'Win32-API-Aufrufe aus Office-Makros'
-    'c1db55ab-c21a-4637-bb3f-a12568109d35' = 'Erweiterter Ransomware-Schutz'
+    '56a863a9-875e-4185-98a7-b882c64b5ce5' = (T 'Missbrauch verwundbarer signierter Treiber')
+    '7674ba52-37eb-4a4f-a9a1-f0f9a1619a2c' = (T 'Adobe Reader startet keine Kindprozesse')
+    'd4f940ab-401b-4efc-aadc-ad5f3c50688a' = (T 'Office startet keine Kindprozesse')
+    '9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2' = (T 'Diebstahl von Anmeldedaten aus LSASS')
+    'be9ba2d9-53ea-4cdc-84e5-9b1eeee46550' = (T 'Ausführbare Inhalte aus E-Mail/Webmail')
+    '01443614-cd74-433a-b99e-2ecdc07bfc25' = (T 'Unbekannte/seltene EXE')
+    '5beb7efe-fd9a-4556-801d-275e5ffc04cc' = (T 'Verschleierte Skripte')
+    'd3e037e1-3eb8-44c8-a917-57927947596d' = (T 'JS/VBS startet heruntergeladene EXE')
+    '3b576869-a4ec-4529-8536-b80a7769e899' = (T 'Office erstellt ausführbare Inhalte')
+    '75668c1f-73b5-4cf0-bb93-3ecf5cb7cc84' = (T 'Office injiziert Code in andere Prozesse')
+    '26190899-1602-49e8-8b27-eb1d0a1ce869' = (T 'Outlook/Office-Kommunikation startet Kindprozesse')
+    'e6db77e5-3df2-4cf1-b95a-636979351e5b' = (T 'Persistenz über WMI')
+    'd1e49aac-8f56-4280-b9ba-993a6d77406c' = (T 'Prozesse aus PSExec/WMI-Befehlen')
+    '33ddedf1-c6e0-47cb-833e-de6133960387' = (T 'Neustart im abgesicherten Modus')
+    'b2b3f03d-6a65-4f7b-a9c7-1c7ef74a9ba4' = (T 'Unsignierte Programme von USB')
+    'c0033c00-d16d-4114-a5a0-dc9b3a7d2ceb' = (T 'Kopierte/getarnte Systemprogramme')
+    'a8f5898e-1dc8-49a9-9878-85004b8a61e6' = (T 'Webshells (nur Server)')
+    '92e97fa1-2edf-4476-bdd6-9dd0b4dddc7b' = (T 'Win32-API-Aufrufe aus Office-Makros')
+    'c1db55ab-c21a-4637-bb3f-a12568109d35' = (T 'Erweiterter Ransomware-Schutz')
 }
+# Die Modi heißen im Programm immer gleich; angezeigt wird $MODUS_TEXT
 $KEIN_MODUS    = 'Nicht konfiguriert'
 $MODI          = @($KEIN_MODUS, 'Aus', 'Audit', 'Warnen', 'Blockieren')
+$MODUS_TEXT    = @{ $KEIN_MODUS = (T 'Nicht konfiguriert'); 'Aus' = (T 'Aus'); 'Audit' = (T 'Audit'); 'Warnen' = (T 'Warnen'); 'Blockieren' = (T 'Blockieren') }
 $MODUS_ZU_WERT = @{ 'Aus' = 'Disabled'; 'Blockieren' = 'Enabled'; 'Audit' = 'AuditMode'; 'Warnen' = 'Warn' }
 $ZAHL_ZU_MODUS = @{ 0 = 'Aus'; 1 = 'Blockieren'; 2 = 'Audit'; 6 = 'Warnen' }
 
 # Die drei Arten von Ausnahmen: Eigenschaft in Get-MpPreference = Parametername in Add-/Remove-MpPreference
 $ARTEN = @(
-    @{ Eig = 'AttackSurfaceReductionOnlyExclusions'; Titel = 'ASR-Ausnahmen'
-       Text = 'Gelten nur für die ASR-Regeln – der Virenscan läuft weiter.'
-       Ordner = $true; DateiText = 'Datei'; Sperren = $true; Heikel = $false }
-    @{ Eig = 'ExclusionPath'; Titel = 'Virenscan-Ausnahmen: Ordner und Dateien'
-       Text = 'Werden gar nicht mehr gescannt.'
-       Ordner = $true; DateiText = 'Datei'; Sperren = $false; Heikel = $true }
-    @{ Eig = 'ExclusionProcess'; Titel = 'Virenscan-Ausnahmen: Prozesse'
-       Text = 'Alles, was dieses Programm öffnet, wird nicht gescannt.'
-       Ordner = $false; DateiText = 'Programm'; Sperren = $false; Heikel = $true }
+    @{ Eig = 'AttackSurfaceReductionOnlyExclusions'; Titel = (T 'ASR-Ausnahmen')
+       Text = (T 'Gelten nur für die ASR-Regeln – der Virenscan läuft weiter.')
+       Ordner = $true; DateiText = (T 'Datei'); Sperren = $true; Heikel = $false }
+    @{ Eig = 'ExclusionPath'; Titel = (T 'Virenscan-Ausnahmen: Ordner und Dateien')
+       Text = (T 'Werden gar nicht mehr gescannt.')
+       Ordner = $true; DateiText = (T 'Datei'); Sperren = $false; Heikel = $true }
+    @{ Eig = 'ExclusionProcess'; Titel = (T 'Virenscan-Ausnahmen: Prozesse')
+       Text = (T 'Alles, was dieses Programm öffnet, wird nicht gescannt.')
+       Ordner = $false; DateiText = (T 'Programm'); Sperren = $false; Heikel = $true }
 )
 
 # GUID (klein) -> Modus als Zahl, so wie Defender ihn gerade führt
@@ -149,7 +158,7 @@ function Schreibe-AsrAenderungen($Aenderungen) {
     $stand = Hole-AsrStand
     foreach ($a in $Aenderungen) {
         $ist = if ($stand.ContainsKey($a.Guid)) { Modus-Aus-Zahl $stand[$a.Guid] } else { $KEIN_MODUS }
-        if ($ist -ne $a.Neu) { $fehler += "$($a.Name): gewünscht '$($a.Neu)', tatsächlich '$ist' (der Modus ist für diese Regel evtl. nicht möglich)" }
+        if ($ist -ne $a.Neu) { $fehler += (T '{0}: gewünscht ''{1}'', tatsächlich ''{2}'' (der Modus ist für diese Regel evtl. nicht möglich)' $a.Name $MODUS_TEXT[$a.Neu] $MODUS_TEXT[$ist]) }
     }
     $fehler
 }
@@ -166,9 +175,9 @@ function Setze-Ausnahme([string]$Eig, [string]$Wert, [bool]$Hinzu) {
     $param = @{ $Eig = $Wert; ErrorAction = 'Stop' }
     try {
         if ($Hinzu) { Add-MpPreference @param } else { Remove-MpPreference @param }
-    } catch { return "Fehler: $($_.Exception.Message)" }
+    } catch { return (T 'Fehler: {0}' $_.Exception.Message) }
     $da = @(Hole-Ausnahmen $Eig) -contains $Wert
-    if ($da -ne $Hinzu) { return 'Defender hat die Änderung nicht übernommen (evtl. Manipulationsschutz oder Richtlinie).' }
+    if ($da -ne $Hinzu) { return (T 'Defender hat die Änderung nicht übernommen (evtl. Manipulationsschutz oder Richtlinie).') }
     ''
 }
 
@@ -602,7 +611,7 @@ $script:Fenster = $null
 $script:DialogHaken = $null   # nur für Prüfungen: ersetzt ShowDialog
 
 function Neues-Fenster([string]$Xaml) {
-    $x = $Xaml.Replace('{{Kopf}}', $FENSTER_KOPF).Replace('{{Ressourcen}}', $script:RessourcenXaml)
+    $x = (Uebersetze-Xaml $Xaml).Replace('{{Kopf}}', $FENSTER_KOPF).Replace('{{Ressourcen}}', $script:RessourcenXaml)
     $f = [Windows.Markup.XamlReader]::Parse($x)
     if ($script:Symbol) { $f.Icon = $script:Symbol }
     # dunkle Titelleiste passend zum Design (DWMWA_USE_IMMERSIVE_DARK_MODE = 20)
@@ -618,7 +627,7 @@ function Neues-Fenster([string]$Xaml) {
 
 # Einzelnes Bauteil (Zeile, Knopf) aus XAML; Stile kommen per DynamicResource aus dem Fenster
 function Neues-Bauteil([string]$Xaml) {
-    [Windows.Markup.XamlReader]::Parse($Xaml.Replace('{{NS}}', $NAMENSRAEUME))
+    [Windows.Markup.XamlReader]::Parse((Uebersetze-Xaml $Xaml).Replace('{{NS}}', $NAMENSRAEUME))
 }
 
 function Oeffne-Dialog($F) {
@@ -722,9 +731,9 @@ $HAUPT_XAML = @'
                 <Border Grid.Column="2" Background="{StaticResource Flaeche}" BorderBrush="{StaticResource Rand}" BorderThickness="1"
                         CornerRadius="10" Padding="4" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
-                        <RadioButton x:Name="ReiterRegeln" Style="{StaticResource Reiter}" GroupName="Reiter" Content="ASR-Regeln" IsChecked="True"/>
-                        <RadioButton x:Name="ReiterAusnahmen" Style="{StaticResource Reiter}" GroupName="Reiter" Content="Ausnahmen" Margin="2,0"/>
-                        <RadioButton x:Name="ReiterLogs" Style="{StaticResource Reiter}" GroupName="Reiter" Content="Logs"/>
+                        <RadioButton x:Name="ReiterRegeln" Style="{StaticResource Reiter}" GroupName="Reiter" Content="{{T:ASR-Regeln}}" IsChecked="True"/>
+                        <RadioButton x:Name="ReiterAusnahmen" Style="{StaticResource Reiter}" GroupName="Reiter" Content="{{T:Ausnahmen}}" Margin="2,0"/>
+                        <RadioButton x:Name="ReiterLogs" Style="{StaticResource Reiter}" GroupName="Reiter" Content="{{T:Logs}}"/>
                     </StackPanel>
                 </Border>
             </Grid>
@@ -735,7 +744,7 @@ $HAUPT_XAML = @'
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource Zeichen}" Text="&#xE7BA;" Foreground="{StaticResource WarnFg}" FontSize="16"/>
                     <TextBlock Foreground="{StaticResource WarnFg}" VerticalAlignment="Center"
-                               Text="Ohne Adminrechte gestartet – Defender nimmt so keine Änderungen an."/>
+                               Text="{{T:Ohne Adminrechte gestartet – Defender nimmt so keine Änderungen an.}}"/>
                 </StackPanel>
             </Border>
 
@@ -748,16 +757,16 @@ $HAUPT_XAML = @'
                 <Grid Grid.Row="1" Margin="0,8,0,0">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Gedaempft}" FontSize="12" VerticalAlignment="Center" Margin="2,0,18,0" LineHeight="17"
-                               Text="Blockieren = immer sperren · Warnen = sperren mit Meldung, 24 h freigebbar · Audit = nur protokollieren · Aus = ausdrücklich aus · Nicht konfiguriert = Regel löschen. Erst „Übernehmen“ schreibt die Änderungen."/>
+                               Text="{{T:Blockieren = immer sperren · Warnen = sperren mit Meldung, 24 h freigebbar · Audit = nur protokollieren · Aus = ausdrücklich aus · Nicht konfiguriert = Regel löschen. Erst „Übernehmen“ schreibt die Änderungen.}}"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="BtnNeuLaden" Style="{StaticResource Knopf}" Padding="11,0" Height="38" Margin="0,0,8,0" ToolTip="Neu laden (F5)">
+                        <Button x:Name="BtnNeuLaden" Style="{StaticResource Knopf}" Padding="11,0" Height="38" Margin="0,0,8,0" ToolTip="{{T:Neu laden (F5)}}">
                             <TextBlock Style="{StaticResource Zeichen}" Text="&#xE72C;" Margin="0"/>
                         </Button>
-                        <Button x:Name="BtnVerwerfen" Style="{StaticResource Knopf}" Height="38" Margin="0,0,8,0" Content="Verwerfen"/>
+                        <Button x:Name="BtnVerwerfen" Style="{StaticResource Knopf}" Height="38" Margin="0,0,8,0" Content="{{T:Verwerfen}}"/>
                         <Button x:Name="BtnUebernehmen" Style="{StaticResource KnopfHaupt}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Style="{StaticResource Zeichen}" Text="&#xE73E;" FontSize="13"/>
-                                <TextBlock x:Name="UebernehmenText" Text="Übernehmen" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="UebernehmenText" Text="{{T:Übernehmen}}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -773,15 +782,15 @@ $HAUPT_XAML = @'
             <Grid x:Name="SeiteLogs" Grid.Row="2" Margin="0,20,0,0" Visibility="Collapsed">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Zeitraum" VerticalAlignment="Center" Margin="2,0,10,0"/>
+                    <TextBlock Text="{{T:Zeitraum}}" VerticalAlignment="Center" Margin="2,0,10,0"/>
                     <ComboBox x:Name="LogTage" Style="{StaticResource Auswahlfeld}" Width="130"/>
                     <Button x:Name="BtnLog" Style="{StaticResource Knopf}" Margin="8,0,0,0">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Zeichen}" Text="&#xE72C;"/>
-                            <TextBlock Text="Aktualisieren" VerticalAlignment="Center"/>
+                            <TextBlock Text="{{T:Aktualisieren}}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <TextBlock Text="NEU = seit dem letzten Aufruf dazugekommen" Foreground="{StaticResource Gedaempft}" FontSize="12"
+                    <TextBlock Text="{{T:NEU = seit dem letzten Aufruf dazugekommen}}" Foreground="{StaticResource Gedaempft}" FontSize="12"
                                VerticalAlignment="Center" Margin="16,0,0,0"/>
                 </StackPanel>
                 <Border Grid.Row="1" Style="{StaticResource Kasten}" Padding="14,12,6,6" Margin="0,12,0,0">
@@ -791,9 +800,16 @@ $HAUPT_XAML = @'
                 </Border>
             </Grid>
 
-            <!-- Statuszeile -->
-            <TextBlock x:Name="Status" Grid.Row="3" Foreground="{StaticResource Gedaempft}" FontSize="12"
-                       Margin="2,10,0,0" TextTrimming="CharacterEllipsis"/>
+            <!-- Statuszeile und Sprachwahl -->
+            <Grid Grid.Row="3" Margin="2,10,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="Status" Foreground="{StaticResource Gedaempft}" FontSize="12" VerticalAlignment="Center"
+                           Margin="0,0,16,0" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="1" Text="Sprache / Language" Foreground="{StaticResource Gedaempft}" FontSize="12"
+                           VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <ComboBox x:Name="FeldSprache" Grid.Column="2" Style="{StaticResource Auswahlfeld}" Width="124" Height="28" FontSize="12"
+                          AutomationProperties.Name="Sprache / Language" ToolTip="{{T:Automatisch folgt der Anzeigesprache von Windows.}}"/>
+            </Grid>
         </Grid>
     </Grid>
 </Window>
@@ -819,13 +835,14 @@ $UebernehmenText = $Fenster.FindName('UebernehmenText')
 $LogTage         = $Fenster.FindName('LogTage')
 $BtnLog          = $Fenster.FindName('BtnLog')
 $LogText         = $Fenster.FindName('LogText')
+$FeldSprache     = $Fenster.FindName('FeldSprache')
 $Fenster.FindName('KopfBild').Source = $script:Symbol
 
 function Melde([string]$Text) { $Status.Text = ('{0}  {1}' -f (Get-Date -Format 'HH:mm:ss'), $Text) }
 
 function Zeige-Fehler([string]$Text) {
-    Melde "Fehler: $Text"
-    [void](Zeige-Meldung -Text $Text -Kopf 'Das hat nicht geklappt' -Art Fehler)
+    Melde (T 'Fehler: {0}' $Text)
+    [void](Zeige-Meldung -Text $Text -Kopf (T 'Das hat nicht geklappt') -Art Fehler)
 }
 
 # ---------------------------------------------------------------- Reiter 1: ASR-Regeln
@@ -864,21 +881,24 @@ function Farbe-Fuer-Modus([string]$Modus) {
     }
 }
 
+# Gewählter Modus einer Zeile (die Einträge des Auswahlfelds tragen ihn in Tag, angezeigt wird die Übersetzung)
+function Hole-Modus($Z) { [string]$Z.Modus.SelectedItem.Tag }
+
 function Zeichne-Zeile($Z) {
-    $neu = [string]$Z.Modus.SelectedItem
+    $neu = Hole-Modus $Z
     $geaendert = ($neu -ne $Z.Alt)
     $Z.Punkt.Fill = $Fenster.FindResource((Farbe-Fuer-Modus $neu))
     $Z.NameText.FontWeight = if ($neu -ne $KEIN_MODUS) { 'SemiBold' } else { 'Normal' }
     $Z.NameText.Foreground = $Fenster.FindResource($(if ($neu -ne $KEIN_MODUS) { 'Text' } else { 'Gedaempft' }))
     $Z.Rahmen.BorderBrush = $Fenster.FindResource($(if ($geaendert) { 'WarnFg' } else { 'Rand' }))
     $Z.Geaendert.Visibility = if ($geaendert) { 'Visible' } else { 'Collapsed' }
-    $Z.GeaendertText.Text = "bisher: $($Z.Alt)"
+    $Z.GeaendertText.Text = (T 'bisher: {0}' $MODUS_TEXT[$Z.Alt])
 }
 
 function Hole-Aenderungen {
     $aend = @()
     foreach ($z in $script:Zeilen.Values) {
-        $neu = [string]$z.Modus.SelectedItem
+        $neu = Hole-Modus $z
         if ($neu -ne $z.Alt) { $aend += [pscustomobject]@{ Guid = $z.Guid; Name = $z.Name; Alt = $z.Alt; Neu = $neu } }
     }
     $aend
@@ -888,7 +908,7 @@ function Zeichne-RegelLeiste {
     $n = @(Hole-Aenderungen).Count
     $BtnUebernehmen.IsEnabled = ($n -gt 0)
     $BtnVerwerfen.IsEnabled = ($n -gt 0)
-    $UebernehmenText.Text = if ($n -gt 0) { "Übernehmen ($n)" } else { 'Übernehmen' }
+    $UebernehmenText.Text = if ($n -gt 0) { T 'Übernehmen ({0})' $n } else { T 'Übernehmen' }
 }
 
 function Lade-Regeln {
@@ -900,7 +920,7 @@ function Lade-Regeln {
         $guids = @($REGEL_NAMEN.Keys) + @($stand.Keys | Where-Object { -not $REGEL_NAMEN.Contains($_) } | Sort-Object)
         foreach ($g in $guids) {
             $modus = if ($stand.ContainsKey($g)) { Modus-Aus-Zahl $stand[$g] } else { $KEIN_MODUS }
-            $name = if ($REGEL_NAMEN.Contains($g)) { $REGEL_NAMEN[$g] } else { '(unbekannte Regel)' }
+            $name = if ($REGEL_NAMEN.Contains($g)) { $REGEL_NAMEN[$g] } else { T '(unbekannte Regel)' }
             $b = Neues-Bauteil $REGEL_XAML
             $z = @{
                 Guid = $g; Name = $name; Alt = $modus; Rahmen = $b
@@ -908,9 +928,15 @@ function Lade-Regeln {
                 Geaendert = $b.FindName('Geaendert'); GeaendertText = $b.FindName('GeaendertText'); Modus = $b.FindName('Modus')
             }
             $z.NameText.Text = $name
+            $z.NameText.ToolTip = $name   # lange Namen werden abgeschnitten, wenn „bisher“ danebensteht
             $b.FindName('Guid').Text = $g
-            foreach ($m in $MODI) { [void]$z.Modus.Items.Add($m) }
-            $z.Modus.SelectedItem = $modus
+            foreach ($m in $MODI) {
+                $eintrag = New-Object Windows.Controls.ComboBoxItem
+                $eintrag.Content = $MODUS_TEXT[$m]
+                $eintrag.Tag = $m
+                [void]$z.Modus.Items.Add($eintrag)
+            }
+            $z.Modus.SelectedIndex = [array]::IndexOf($MODI, $modus)
             $z.Modus.Tag = $g
             $z.Modus.Add_SelectionChanged({
                 if ($script:Laedt) { return }
@@ -928,23 +954,23 @@ function Lade-Regeln {
 function Aktion-Uebernehmen {
     $aend = @(Hole-Aenderungen)
     if (-not $aend.Count) { return }
-    $text = (@($aend | ForEach-Object { "$($_.Name):  $($_.Alt)  →  $($_.Neu)" }) -join "`n")
-    $kopf = if ($aend.Count -eq 1) { 'Diese Änderung schreiben?' } else { "Diese $($aend.Count) Änderungen schreiben?" }
-    if (-not (Zeige-Meldung -Art Frage -Kopf $kopf -Text $text -Ja 'Übernehmen' -Nein 'Abbrechen')) { return }
+    $text = (@($aend | ForEach-Object { "$($_.Name):  $($MODUS_TEXT[$_.Alt])  →  $($MODUS_TEXT[$_.Neu])" }) -join "`n")
+    $kopf = if ($aend.Count -eq 1) { T 'Diese Änderung schreiben?' } else { T 'Diese {0} Änderungen schreiben?' $aend.Count }
+    if (-not (Zeige-Meldung -Art Frage -Kopf $kopf -Text $text -Ja (T 'Übernehmen') -Nein (T 'Abbrechen'))) { return }
 
     $fehler = @(Schreibe-AsrAenderungen $aend)
     Lade-Regeln
     Zeichne-Untertitel
     if ($fehler.Count) {
-        Melde 'Nicht alle Änderungen wurden übernommen.'
-        [void](Zeige-Meldung -Art Warnung -Kopf 'Nicht alles hat geklappt' -Text ($fehler -join "`n`n"))
+        Melde (T 'Nicht alle Änderungen wurden übernommen.')
+        [void](Zeige-Meldung -Art Warnung -Kopf (T 'Nicht alles hat geklappt') -Text ($fehler -join "`n`n"))
     } else {
-        Melde $(if ($aend.Count -eq 1) { '1 Änderung geschrieben und gegengeprüft.' } else { "$($aend.Count) Änderungen geschrieben und gegengeprüft." })
+        Melde $(if ($aend.Count -eq 1) { T '1 Änderung geschrieben und gegengeprüft.' } else { T '{0} Änderungen geschrieben und gegengeprüft.' $aend.Count })
     }
 }
 
-$BtnNeuLaden.Add_Click({ try { Lade-Regeln; Zeichne-Untertitel; Melde 'Regeln neu geladen.' } catch { Zeige-Fehler $_.Exception.Message } })
-$BtnVerwerfen.Add_Click({ try { Lade-Regeln; Melde 'Änderungen verworfen.' } catch { Zeige-Fehler $_.Exception.Message } })
+$BtnNeuLaden.Add_Click({ try { Lade-Regeln; Zeichne-Untertitel; Melde (T 'Regeln neu geladen.') } catch { Zeige-Fehler $_.Exception.Message } })
+$BtnVerwerfen.Add_Click({ try { Lade-Regeln; Melde (T 'Änderungen verworfen.') } catch { Zeige-Fehler $_.Exception.Message } })
 $BtnUebernehmen.Add_Click({ try { Aktion-Uebernehmen } catch { Zeige-Fehler $_.Exception.Message } })
 
 # ---------------------------------------------------------------- Reiter 2: Ausnahmen
@@ -965,7 +991,7 @@ $BEREICH_XAML = @'
             <ListBox x:Name="Liste" Background="Transparent" BorderThickness="0" Padding="0" Foreground="{DynamicResource Text}"
                      ItemContainerStyle="{DynamicResource Eintrag}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ScrollViewer.CanContentScroll="False"/>
-            <TextBlock x:Name="Leer" Text="Keine Einträge" Foreground="{DynamicResource Gedaempft}" Margin="10,6,0,0" Visibility="Collapsed"/>
+            <TextBlock x:Name="Leer" Text="{{T:Keine Einträge}}" Foreground="{DynamicResource Gedaempft}" Margin="10,6,0,0" Visibility="Collapsed"/>
         </Grid>
     </Grid>
 </Border>
@@ -1004,33 +1030,33 @@ function Lade-Ausnahmen {
 function Aendere-Ausnahme([string]$Eig, [string]$Wert, [bool]$Hinzu) {
     $art = $script:Bereiche[$Eig].Art
     if ($Hinzu) {
-        if (@(Hole-Ausnahmen $Eig) -contains $Wert) { Melde "Schon eingetragen: $Wert"; return }
-        $ok = Zeige-Meldung -Art $(if ($art.Heikel) { 'Warnung' } else { 'Frage' }) -Kopf 'Ausnahme eintragen?' -Ja 'Eintragen' -Nein 'Abbrechen' `
+        if (@(Hole-Ausnahmen $Eig) -contains $Wert) { Melde (T 'Schon eingetragen: {0}' $Wert); return }
+        $ok = Zeige-Meldung -Art $(if ($art.Heikel) { 'Warnung' } else { 'Frage' }) -Kopf (T 'Ausnahme eintragen?') -Ja (T 'Eintragen') -Nein (T 'Abbrechen') `
             -Text "$Wert`n`n$($art.Titel): $($art.Text)"
     } else {
-        $ok = Zeige-Meldung -Art Frage -Kopf 'Ausnahme entfernen?' -Ja 'Entfernen' -Nein 'Abbrechen' -Text "$Wert`n`n$($art.Titel)"
+        $ok = Zeige-Meldung -Art Frage -Kopf (T 'Ausnahme entfernen?') -Ja (T 'Entfernen') -Nein (T 'Abbrechen') -Text "$Wert`n`n$($art.Titel)"
     }
     if (-not $ok) { return }
     $fehler = Setze-Ausnahme $Eig $Wert $Hinzu
     Lade-Ausnahmen
     Zeichne-Untertitel
     if ($fehler) { Zeige-Fehler $fehler }
-    else { Melde $(if ($Hinzu) { "Ausnahme eingetragen: $Wert" } else { "Ausnahme entfernt: $Wert" }) }
+    else { Melde $(if ($Hinzu) { T 'Ausnahme eingetragen: {0}' $Wert } else { T 'Ausnahme entfernt: {0}' $Wert }) }
 }
 
 # Kleiner Dialog: Pfad eintippen oder einfügen (z. B. wenn der Dateidialog die gesperrte Datei nicht öffnet)
 $PFAD_XAML = @'
-<Window {{Kopf}} Title="Pfad eintragen" Width="640" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+<Window {{Kopf}} Title="{{T:Pfad eintragen}}" Width="640" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}">
     <Window.Resources>{{Ressourcen}}</Window.Resources>
     <Grid Background="{StaticResource Bg}">
         <StackPanel Margin="24,22,24,20">
             <TextBlock x:Name="Kopfzeile" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-            <TextBlock Text="Pfad eines Ordners oder einer Datei, z. B. C:\Tools\Beispiel.exe" Foreground="{StaticResource Gedaempft}" Margin="0,6,0,12"/>
+            <TextBlock Text="{{T:Pfad eines Ordners oder einer Datei, z. B. C:\Tools\Beispiel.exe}}" Foreground="{StaticResource Gedaempft}" Margin="0,6,0,12"/>
             <TextBox x:Name="Pfad" Style="{StaticResource Eingabe}"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
-                <Button x:Name="BtnNein" Style="{StaticResource Knopf}" Content="Abbrechen" MinWidth="104" Height="38" IsCancel="True"/>
-                <Button x:Name="BtnJa" Style="{StaticResource KnopfHaupt}" Content="Weiter" MinWidth="104" Margin="8,0,0,0" IsDefault="True"/>
+                <Button x:Name="BtnNein" Style="{StaticResource Knopf}" Content="{{T:Abbrechen}}" MinWidth="104" Height="38" IsCancel="True"/>
+                <Button x:Name="BtnJa" Style="{StaticResource KnopfHaupt}" Content="{{T:Weiter}}" MinWidth="104" Margin="8,0,0,0" IsDefault="True"/>
             </StackPanel>
         </StackPanel>
     </Grid>
@@ -1050,13 +1076,13 @@ function Frage-Pfad([string]$Titel) {
     $p = $feld.Text.Trim().Trim('"')
     if (-not $p) { return $null }
     if (-not (Test-Path -LiteralPath $p)) {
-        if (-not (Zeige-Meldung -Art Warnung -Kopf 'Den Pfad gibt es nicht' -Text "$p`n`nTrotzdem eintragen?" -Ja 'Trotzdem' -Nein 'Abbrechen')) { return $null }
+        if (-not (Zeige-Meldung -Art Warnung -Kopf (T 'Den Pfad gibt es nicht') -Text "$p`n`n$(T 'Trotzdem eintragen?')" -Ja (T 'Trotzdem') -Nein (T 'Abbrechen'))) { return $null }
     }
     $p
 }
 
 $SPERREN_XAML = @'
-<Window {{Kopf}} Title="Zuletzt gesperrte Programme" Width="820" Height="520" MinWidth="620" MinHeight="360" ShowInTaskbar="False"
+<Window {{Kopf}} Title="{{T:Zuletzt gesperrte Programme}}" Width="820" Height="520" MinWidth="620" MinHeight="360" ShowInTaskbar="False"
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}">
     <Window.Resources>
         {{Ressourcen}}
@@ -1078,8 +1104,8 @@ $SPERREN_XAML = @'
         <Grid Margin="24,22,24,20">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <StackPanel>
-                <TextBlock Text="Zuletzt gesperrte Programme" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="19" FontWeight="SemiBold"/>
-                <TextBlock Text="Von den ASR-Regeln in den letzten 14 Tagen gesperrt oder gemeldet." Foreground="{StaticResource Gedaempft}" Margin="0,2,0,0"/>
+                <TextBlock Text="{{T:Zuletzt gesperrte Programme}}" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="19" FontWeight="SemiBold"/>
+                <TextBlock Text="{{T:Von den ASR-Regeln in den letzten 14 Tagen gesperrt oder gemeldet.}}" Foreground="{StaticResource Gedaempft}" Margin="0,2,0,0"/>
             </StackPanel>
             <ListBox x:Name="Liste" Grid.Row="1" Margin="0,16,0,0" Background="Transparent" BorderThickness="0" Padding="0"
                      ItemContainerStyle="{StaticResource Karte}" ItemTemplate="{StaticResource SperrVorlage}" Foreground="{StaticResource Text}"
@@ -1087,10 +1113,10 @@ $SPERREN_XAML = @'
             <Grid Grid.Row="2" Margin="0,12,0,0">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Gedaempft}" FontSize="12" VerticalAlignment="Center" Margin="2,0,16,0"
-                           Text="Nur Programme freigeben, die du kennst und selbst gestartet hast."/>
+                           Text="{{T:Nur Programme freigeben, die du kennst und selbst gestartet hast.}}"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button x:Name="BtnNein" Style="{StaticResource Knopf}" Content="Abbrechen" MinWidth="104" Height="38" IsCancel="True"/>
-                    <Button x:Name="BtnJa" Style="{StaticResource KnopfHaupt}" Content="Als Ausnahme eintragen" Margin="8,0,0,0" IsDefault="True" IsEnabled="False"/>
+                    <Button x:Name="BtnNein" Style="{StaticResource Knopf}" Content="{{T:Abbrechen}}" MinWidth="104" Height="38" IsCancel="True"/>
+                    <Button x:Name="BtnJa" Style="{StaticResource KnopfHaupt}" Content="{{T:Als Ausnahme eintragen}}" Margin="8,0,0,0" IsDefault="True" IsEnabled="False"/>
                 </StackPanel>
             </Grid>
         </Grid>
@@ -1101,7 +1127,7 @@ $SPERREN_XAML = @'
 function Waehle-Gesperrtes {
     $gruppen = @(Hole-Gesperrte 14)
     if (-not $gruppen.Count) {
-        [void](Zeige-Meldung -Kopf 'Nichts gesperrt' -Text 'In den letzten 14 Tagen hat Defender kein Programm per ASR gesperrt.')
+        [void](Zeige-Meldung -Kopf (T 'Nichts gesperrt') -Text (T 'In den letzten 14 Tagen hat Defender kein Programm per ASR gesperrt.'))
         return $null
     }
     $f = Neues-Fenster $SPERREN_XAML
@@ -1112,8 +1138,8 @@ function Waehle-Gesperrtes {
         $s = New-Object DefenderRegeln.Sperre
         $s.Pfad = [string]$g.Pfad
         $s.Regel = [string]$g.Regel
-        $s.Anzahl = if ($g.Anzahl -eq 1) { '1 Mal' } else { "$($g.Anzahl) Mal" }
-        $s.Zuletzt = ([datetime]$g.Zuletzt).ToString('dd.MM. HH:mm')
+        $s.Anzahl = if ($g.Anzahl -eq 1) { T '1 Mal' } else { T '{0} Mal' $g.Anzahl }
+        $s.Zuletzt = Zeige-Datum $g.Zuletzt 'dd.MM. HH:mm' 'g'
         [void]$zeilen.Add($s)
     }
     $liste.ItemsSource = $zeilen
@@ -1130,20 +1156,20 @@ function Waehle-Gesperrtes {
 function Aktion-Ordner([string]$Eig) {
     Add-Type -AssemblyName System.Windows.Forms
     $d = New-Object Windows.Forms.FolderBrowserDialog
-    $d.Description = 'Ordner für die Ausnahme auswählen'
+    $d.Description = (T 'Ordner für die Ausnahme auswählen')
     if ($d.ShowDialog() -eq 'OK') { Aendere-Ausnahme $Eig $d.SelectedPath $true }
 }
 
 function Aktion-Datei([string]$Eig) {
     $d = New-Object Microsoft.Win32.OpenFileDialog
-    $d.Title = 'Datei für die Ausnahme auswählen'
-    $d.Filter = if ($script:Bereiche[$Eig].Art.Ordner) { 'Alle Dateien (*.*)|*.*' } else { 'Programme (*.exe)|*.exe|Alle Dateien (*.*)|*.*' }
+    $d.Title = (T 'Datei für die Ausnahme auswählen')
+    $d.Filter = if ($script:Bereiche[$Eig].Art.Ordner) { T 'Alle Dateien (*.*)|*.*' } else { T 'Programme (*.exe)|*.exe|Alle Dateien (*.*)|*.*' }
     if ($d.ShowDialog($Fenster)) { Aendere-Ausnahme $Eig $d.FileName $true }
 }
 
 function Aktion-Entfernen([string]$Eig) {
     $sel = $script:Bereiche[$Eig].Liste.SelectedItem
-    if (-not $sel) { Melde 'Bitte erst einen Eintrag markieren.'; return }
+    if (-not $sel) { Melde (T 'Bitte erst einen Eintrag markieren.'); return }
     Aendere-Ausnahme $Eig ([string]$sel) $false
 }
 
@@ -1154,18 +1180,18 @@ foreach ($a in $ARTEN) {
     $b.FindName('Text').Text = $a.Text
     $knoepfe = $b.FindName('Knoepfe')
     if ($a.Ordner) {
-        [void]$knoepfe.Children.Add((Neuer-Knopf 0xE8B7 'Ordner' $a.Eig 'Ordner auswählen und eintragen' { try { Aktion-Ordner ([string]$this.Tag) } catch { Zeige-Fehler $_.Exception.Message } }))
+        [void]$knoepfe.Children.Add((Neuer-Knopf 0xE8B7 (T 'Ordner') $a.Eig (T 'Ordner auswählen und eintragen') { try { Aktion-Ordner ([string]$this.Tag) } catch { Zeige-Fehler $_.Exception.Message } }))
     }
-    [void]$knoepfe.Children.Add((Neuer-Knopf 0xE8A5 $a.DateiText $a.Eig 'Datei auswählen und eintragen' { try { Aktion-Datei ([string]$this.Tag) } catch { Zeige-Fehler $_.Exception.Message } }))
-    [void]$knoepfe.Children.Add((Neuer-Knopf 0xE70F 'Pfad' $a.Eig 'Pfad eintippen oder einfügen' {
+    [void]$knoepfe.Children.Add((Neuer-Knopf 0xE8A5 $a.DateiText $a.Eig (T 'Datei auswählen und eintragen') { try { Aktion-Datei ([string]$this.Tag) } catch { Zeige-Fehler $_.Exception.Message } }))
+    [void]$knoepfe.Children.Add((Neuer-Knopf 0xE70F (T 'Pfad') $a.Eig (T 'Pfad eintippen oder einfügen') {
         try { $p = Frage-Pfad $script:Bereiche[[string]$this.Tag].Art.Titel; if ($p) { Aendere-Ausnahme ([string]$this.Tag) $p $true } } catch { Zeige-Fehler $_.Exception.Message }
     }))
     if ($a.Sperren) {
-        [void]$knoepfe.Children.Add((Neuer-Knopf 0xE72E 'Aus Sperren' $a.Eig 'Ein zuletzt gesperrtes Programm auswählen' {
+        [void]$knoepfe.Children.Add((Neuer-Knopf 0xE72E (T 'Aus Sperren') $a.Eig (T 'Ein zuletzt gesperrtes Programm auswählen') {
             try { $p = Waehle-Gesperrtes; if ($p) { Aendere-Ausnahme ([string]$this.Tag) $p $true } } catch { Zeige-Fehler $_.Exception.Message }
         }))
     }
-    [void]$knoepfe.Children.Add((Neuer-Knopf 0xE74D 'Entfernen' $a.Eig 'Markierten Eintrag entfernen (Entf)' { try { Aktion-Entfernen ([string]$this.Tag) } catch { Zeige-Fehler $_.Exception.Message } }))
+    [void]$knoepfe.Children.Add((Neuer-Knopf 0xE74D (T 'Entfernen') $a.Eig (T 'Markierten Eintrag entfernen (Entf)') { try { Aktion-Entfernen ([string]$this.Tag) } catch { Zeige-Fehler $_.Exception.Message } }))
 
     $liste = $b.FindName('Liste')
     $liste.Tag = $a.Eig
@@ -1186,7 +1212,7 @@ $script:LogsGeladen = $false
 
 foreach ($t in 1, 7, 14, 30, 90, 365) {
     $e = New-Object Windows.Controls.ComboBoxItem
-    $e.Content = if ($t -eq 1) { '1 Tag' } else { "$t Tage" }
+    $e.Content = if ($t -eq 1) { T '1 Tag' } else { T '{0} Tage' $t }
     $e.Tag = $t
     [void]$LogTage.Items.Add($e)
 }
@@ -1195,11 +1221,11 @@ $LogTage.SelectedIndex = 1
 # Führt Defender-Logs.ps1 aus und liefert dessen Zeilen als Objekte mit Text, Farbe, OhneUmbruch.
 # Write-Host landet im Informationsstrom (6) und behält dort seine Farbe.
 function Hole-LogZeilen([int]$Tage, [bool]$Merken) {
-    if (-not (Test-Path -LiteralPath $LOG_SKRIPT)) { throw "Defender-Logs.ps1 fehlt neben diesem Skript: $LOG_SKRIPT" }
+    if (-not (Test-Path -LiteralPath $LOG_SKRIPT)) { throw (T 'Defender-Logs.ps1 fehlt neben diesem Skript: {0}' $LOG_SKRIPT) }
     # Das Log-Skript läuft auch allein in der Konsole – deshalb hier ohne die strengen Einstellungen dieses Skripts
     Set-StrictMode -Off
     $ErrorActionPreference = 'Continue'
-    $ausgabe = & $LOG_SKRIPT -Tage $Tage -OhneNeustart -OhneMerken:(-not $Merken) 6>&1 2>&1
+    $ausgabe = & $LOG_SKRIPT -Tage $Tage -OhneNeustart -OhneMerken:(-not $Merken) -Sprache $script:SpracheAktiv 6>&1 2>&1
     foreach ($z in $ausgabe) {
         $text = "$z"; $farbe = ''; $ohne = $false
         if ($z -is [System.Management.Automation.InformationRecord] -and $z.MessageData -is [System.Management.Automation.HostInformationMessage]) {
@@ -1241,9 +1267,9 @@ function Lade-Logs([bool]$Merken = $true) {
         $zeilen = @(Hole-LogZeilen $tage $Merken)
         Zeige-LogZeilen $zeilen
         $script:LogsGeladen = $true
-        Melde "Logs der letzten $(if ($tage -eq 1) { '24 Stunden' } else { "$tage Tage" }) geladen."
+        Melde $(if ($tage -eq 1) { T 'Logs der letzten 24 Stunden geladen.' } else { T 'Logs der letzten {0} Tage geladen.' $tage })
     } catch {
-        Zeige-LogZeilen @([pscustomobject]@{ Text = "Fehler: $($_.Exception.Message)"; Farbe = 'Red'; OhneUmbruch = $false })
+        Zeige-LogZeilen @([pscustomobject]@{ Text = (T 'Fehler: {0}' $_.Exception.Message); Farbe = 'Red'; OhneUmbruch = $false })
     } finally { $Fenster.Cursor = $null }
 }
 
@@ -1256,7 +1282,7 @@ function Zeichne-Untertitel {
     foreach ($z in $script:Zeilen.Values) { if ($z.Alt -ne $KEIN_MODUS -and $z.Alt -ne 'Aus') { $aktiv++ } }
     $ausn = 0
     foreach ($b in $script:Bereiche.Values) { $ausn += $b.Liste.Items.Count }
-    $Untertitel.Text = ('{0} von {1} Regeln aktiv · {2}' -f $aktiv, $script:Zeilen.Count, $(if ($ausn -eq 1) { '1 Ausnahme' } else { "$ausn Ausnahmen" }))
+    $Untertitel.Text = (T '{0} von {1} Regeln aktiv · {2}' $aktiv $script:Zeilen.Count $(if ($ausn -eq 1) { T '1 Ausnahme' } else { T '{0} Ausnahmen' $ausn }))
 }
 
 function Zeige-Seite {
@@ -1272,24 +1298,63 @@ $Fenster.Add_KeyDown({
     if ($_.Key -ne 'F5') { return }
     try {
         if ($ReiterLogs.IsChecked) { Lade-Logs }
-        elseif ($ReiterAusnahmen.IsChecked) { Lade-Ausnahmen; Zeichne-Untertitel; Melde 'Ausnahmen neu geladen.' }
-        else { Lade-Regeln; Zeichne-Untertitel; Melde 'Regeln neu geladen.' }
+        elseif ($ReiterAusnahmen.IsChecked) { Lade-Ausnahmen; Zeichne-Untertitel; Melde (T 'Ausnahmen neu geladen.') }
+        else { Lade-Regeln; Zeichne-Untertitel; Melde (T 'Regeln neu geladen.') }
     } catch { Zeige-Fehler $_.Exception.Message }
 })
 
 $Fenster.Add_Closing({
     $n = @(Hole-Aenderungen).Count
     if ($n -gt 0) {
-        $weg = Zeige-Meldung -Art Frage -Kopf 'Ungespeicherte Änderungen' -Ja 'Schließen' -Nein 'Zurück' `
-            -Text $(if ($n -eq 1) { '1 geänderte Regel wurde noch nicht übernommen. Trotzdem schließen?' } else { "$n geänderte Regeln wurden noch nicht übernommen. Trotzdem schließen?" })
-        if (-not $weg) { $_.Cancel = $true }
+        $weg = Zeige-Meldung -Art Frage -Kopf (T 'Ungespeicherte Änderungen') -Ja (T 'Schließen') -Nein (T 'Zurück') `
+            -Text $(if ($n -eq 1) { T '1 geänderte Regel wurde noch nicht übernommen. Trotzdem schließen?' } else { T '{0} geänderte Regeln wurden noch nicht übernommen. Trotzdem schließen?' $n })
+        if (-not $weg) { $_.Cancel = $true; $script:NeuStarten = $false }
     }
 })
+
+# ---------------------------------------------------------------- Sprachwahl
+
+$script:NeuStarten = $false
+
+foreach ($s in @(@('auto', (T 'Automatisch')), @('de', 'Deutsch'), @('en', 'English'))) {
+    $e = New-Object Windows.Controls.ComboBoxItem
+    $e.Tag = $s[0]
+    $e.Content = $s[1]
+    [void]$FeldSprache.Items.Add($e)
+    if ($s[0] -eq $script:SpracheWahl) { $FeldSprache.SelectedItem = $e }
+}
+
+# Alle Texte entstehen beim Aufbau; eine andere Sprache braucht deshalb einen Neustart des Programms
+function Aktion-Sprache {
+    $wahl = [string]$FeldSprache.SelectedItem.Tag
+    if ($wahl -eq $script:SpracheWahl) { return }
+    Speichere-Sprache $wahl
+    $script:SpracheWahl = $wahl
+    Melde (T 'Sprachwahl gespeichert.')
+    if ((Loese-Sprache $wahl) -eq $script:SpracheAktiv) { return }
+    if (Zeige-Meldung -Art Frage -Kopf (T 'Sprache geändert') -Text (T 'Die neue Sprache gilt ab dem nächsten Start. Jetzt neu starten?') -Ja (T 'Neu starten') -Nein (T 'Später')) {
+        $script:NeuStarten = $true
+        $Fenster.Close()
+    }
+}
+# erst nach dem Zuklappen des Auswahlfelds fragen
+$FeldSprache.Add_SelectionChanged({
+    [void]$Fenster.Dispatcher.BeginInvoke([Action]{ try { Aktion-Sprache } catch { Zeige-Fehler $_.Exception.Message } })
+})
+
+# ---------------------------------------------------------------- Start
 
 if (-not (Test-Erhoeht)) { $AdminHinweis.Visibility = 'Visible' }
 Lade-Regeln
 Lade-Ausnahmen
 Zeichne-Untertitel
-Melde 'Bereit.'
+Melde (T 'Bereit.')
 
-if (-not $OhneAnzeige) { [void]$Fenster.ShowDialog() }
+if (-not $OhneAnzeige) {
+    [void]$Fenster.ShowDialog()
+    # läuft schon mit Adminrechten, deshalb ohne weitere Abfrage
+    if ($script:NeuStarten) {
+        Start-Process -FilePath (Get-Process -Id $PID).Path -WindowStyle Hidden -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$PSCommandPath`"", '-Design', $Design)
+    }
+}
